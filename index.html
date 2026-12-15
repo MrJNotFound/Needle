@@ -106,14 +106,15 @@
     .hidden { display: none; }
     input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
 
-    /* Custom touch-safe slider (immune to accidental vertical-scroll drag & tap jumps on mobile) */
+    /* The native input stores the value. Only the visible slider handles gestures. */
     input[type="range"].sr-range {
       position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; margin: 0;
     }
     .tslider {
       position: relative; width: calc(100% - 16px); height: 26px; margin: 0 8px;
       display: flex; align-items: center; cursor: pointer;
-      touch-action: pan-y; user-select: none; -webkit-user-select: none;
+      touch-action: pan-y; touch-action: pan-y pinch-zoom;
+      user-select: none; -webkit-user-select: none;
       outline: none;
     }
     .tslider:focus-visible .tslider-thumb {
@@ -132,125 +133,184 @@
       width: 15px; height: 15px; border-radius: 999px;
       background: var(--primary); border: 2px solid var(--card);
       box-shadow: 0 1px 4px rgba(0,0,0,0.32);
-      transform: translate(-50%, -50%); pointer-events: none;
+      transform: translate(-50%, -50%);
       transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
-    .tslider:hover .tslider-thumb { transform: translate(-50%, -50%) scale(1.12); }
+    @media (any-pointer: coarse) {
+      .tslider-thumb::after {
+        content: ""; position: absolute; top: 50%; left: 50%;
+        width: 42px; height: 42px; transform: translate(-50%, -50%); border-radius: 50%;
+      }
+    }
+    @media (hover: hover) {
+      .tslider:hover .tslider-thumb { transform: translate(-50%, -50%) scale(1.12); }
+    }
     .tslider.dragging .tslider-thumb {
       transform: translate(-50%, -50%) scale(1.3);
       box-shadow: 0 0 0 6px rgba(201, 59, 49, 0.22);
     }
     .tslider.dragging .tslider-track { height: 5px; }
 
-    /* Mobile-only quick-jump bar */
     .mobile-tabs { display: none; }
+    :root { --screen-height: 100vh; }
+    @supports (height: 100dvh) {
+      :root { --screen-height: 100dvh; }
+    }
 
-    /* =====================================================================
-       Mobile Viewport-Locked Split Studio (<= 960px)
-       - Top: compact header + permanently pinned live preview canvas
-       - Bottom: independently scrollable control cards + quick jump tabs
-       ===================================================================== */
-    @media (max-width: 960px) {
-      html, body { height: 100%; width: 100%; overflow: hidden; }
-      .wrap {
-        width: 100%; max-width: 100%;
-        height: 100vh; height: 100dvh;
-        display: flex; flex-direction: column;
-        padding: 8px 12px 0;
-        overflow: hidden;
-      }
-      header {
-        flex: 0 0 auto;
-        width: 100%;
-        flex-wrap: nowrap;
-        gap: 6px;
-        padding-bottom: 8px;
-        margin-bottom: 8px;
-      }
-      header h1 { font-size: 15px; flex-shrink: 0; }
-      .sub { display: none; }
-      .actions { flex-wrap: nowrap; gap: 5px; min-width: 0; }
-      .actions button { padding: 5px 8px; font-size: 11px; }
+    /* Keep the preview in view. Only the settings pane scrolls. */
+    @media (max-width: 1000px), (pointer: coarse) {
+      html, body { height: 100%; overflow: hidden; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       .desktop-only { display: none !important; }
       .mobile-only { display: inline-flex; }
-
+      .wrap {
+        --gutter: 14px;
+        --highlight: var(--primary);
+        --top: max(8px, env(safe-area-inset-top, 0px));
+        --bottom: env(safe-area-inset-bottom, 0px);
+        height: var(--screen-height);
+        max-width: 800px;
+        display: flex; flex-direction: column;
+        padding: var(--top) max(var(--gutter), env(safe-area-inset-right, 0px)) 0
+                 max(var(--gutter), env(safe-area-inset-left, 0px));
+      }
+      @media (prefers-color-scheme: dark) {
+        .wrap { --highlight: #ff8175; }
+      }
+      header {
+        flex: none; flex-wrap: nowrap; gap: 6px;
+        border: 0; padding: 0; margin-bottom: 10px;
+      }
+      header h1 { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 19px; }
+      header h1 svg { color: var(--primary); }
+      .sub { display: none; }
+      .actions { flex-wrap: nowrap; gap: 6px; }
+      button, .btn-group button {
+        min-height: 40px; min-width: 42px; padding: 6px 10px;
+        font-size: 14px; border-radius: 9px; touch-action: manipulation;
+      }
+      .actions button { font-size: 13px; padding: 5px 9px; }
       .layout {
-        flex: 1 1 auto;
-        min-height: 0;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
+        flex: 1; min-height: 0; align-items: stretch;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr); gap: 0;
       }
       .stage {
-        flex: 0 0 auto;
-        width: 100%;
-        max-width: 100%;
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
+        min-width: 0; max-width: none; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 4px;
+        padding-bottom: 6px;
       }
       #canvasFrame {
-        width: min(calc(100vw - 24px), 36dvh);
-        height: min(calc(100vw - 24px), 36dvh);
-        border-radius: 8px;
-        transition: width 0.2s ease, height 0.2s ease;
-      }
-      .stage.preview-expanded #canvasFrame {
-        width: min(calc(100vw - 24px), 60dvh);
-        height: min(calc(100vw - 24px), 60dvh);
+        flex: none;
+        /* Leave room for four core controls when the screen is tall enough. */
+        width: min(100%, clamp(calc(var(--screen-height) * 0.35),
+          calc(var(--screen-height) - 520px - var(--top) - var(--bottom)),
+          calc(var(--screen-height) * 0.42)));
+        aspect-ratio: 1;
+        border-radius: 12px;
       }
       .status-bar {
-        width: 100%;
-        margin-top: 5px;
-        font-size: 11px;
-        gap: 6px;
-        flex-wrap: nowrap;
+        width: 100%; flex-wrap: nowrap; gap: 4px; margin-top: 0;
       }
       #statusText {
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+        font-family: inherit; min-width: 0; font-size: 13px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .btn-mini {
-        padding: 3px 9px; font-size: 11px; border-radius: 999px; flex: 0 0 auto;
+        flex: none; align-items: center; gap: 5px; min-height: 38px; padding: 4px;
+        border: 0; background: transparent; font-size: 13px;
       }
 
       .mobile-tabs {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-        width: 100%;
-        flex: 0 0 auto;
-        padding: 6px 0 4px;
-        border-top: 1px solid var(--border);
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+        background: var(--card);
+        border: 1px solid var(--border); border-radius: 16px 16px 0 0;
       }
       .mobile-tabs button {
-        width: 100%;
-        padding: 6px 4px; font-size: 12px; border-radius: 7px; text-align: center;
+        position: relative; border: 0; background: transparent; color: var(--muted-foreground);
+        min-height: 46px; padding: 6px 0; font-size: 15px;
       }
-      .mobile-tabs button.tab-active {
-        background: var(--primary); color: var(--primary-foreground); border-color: transparent;
+      .mobile-tabs button[aria-current] { color: var(--highlight); font-weight: 650; }
+      .mobile-tabs button[aria-current]::after {
+        content: ""; position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+        width: 4em; height: 3px; border-radius: 3px; background: currentColor;
       }
-
       .panel {
-        position: relative;
-        flex: 1 1 auto;
-        width: 100%;
-        max-width: 100%;
-        min-height: 0;
-        overflow-y: auto;
-        overflow-x: hidden;
+        position: relative; min-height: 0; min-width: 0; gap: 0;
+        background: var(--card); border-inline: 1px solid var(--border);
+        overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain;
         -webkit-overflow-scrolling: touch;
-        overscroll-behavior-y: contain;
-        gap: 10px;
-        padding: 4px 0 calc(20px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(16px + var(--bottom));
+        scroll-padding-top: 8px;
       }
-      .card { width: 100%; max-width: 100%; min-width: 0; padding: 12px 13px; gap: 10px; border-radius: 9px; }
-      .grid-2 button, .grid-3 button { padding: 6px 6px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-      .thumbs { max-width: 220px; gap: 8px; }
-      .tslider { height: 34px; width: calc(100% - 20px); margin: 0 10px; }
-      .tslider-thumb { width: 19px; height: 19px; }
+      .card {
+        flex: none; min-width: 0; padding: 14px 16px; border: 0; border-radius: 0; gap: 12px;
+      }
+      .card + .card { border-top: 1px solid var(--border); }
+      #cardCore { padding-block: 12px; gap: 6px; }
+      .card-head, .inline-row { flex-wrap: wrap; }
+      .card-title { font-size: 13px; font-weight: 500; letter-spacing: 0; }
+      .accent-txt { font-size: 13px; color: var(--highlight); }
+      .field { gap: 0; }
+      .field-row, .field-row label { font-size: 15px; font-weight: 500; color: var(--foreground); }
+      .field-row .mono { font-size: 16px; font-weight: 600; color: var(--highlight); }
+      .scale-ticks { font-size: 12px; }
+      .tslider { height: 44px; width: calc(100% - 24px); margin: 0 12px; }
+      .tslider-track { height: 5px; }
+      .tslider-thumb { width: 24px; height: 24px; border-width: 3px; }
+      .thumbs { width: 100%; max-width: 264px; align-self: center; }
+      .thumbs > div { min-width: 0; }
+      .grid-2 button, .grid-3 button { padding: 6px 2px; white-space: normal; }
+      .desc, .inline-row .muted, label.chk { font-size: 14px; }
+      label.chk { min-height: 40px; }
+      input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+      #cardStyle { min-height: 100%; }
+
+      @media (max-width: 374px), (max-height: 440px) {
+        .wrap { --gutter: 8px; }
+        header h1 { font-size: 17px; }
+        .actions { gap: 4px; }
+        .actions button { padding: 4px 6px; font-size: 12px; }
+        .card { padding: 12px; gap: 8px; }
+        .btn-group button { padding: 5px 8px; font-size: 13px; }
+        .scale-ticks { font-size: 11px; }
+        #statusText, .btn-mini { font-size: 12px; }
+      }
+      @media (max-width: 349px) {
+        header h1 svg.mobile-only { display: none; }
+      }
+      @media (orientation: landscape) and (min-width: 480px) {
+        .wrap { max-width: 1280px; }
+        .layout {
+          grid-template-columns: minmax(0, 1fr) minmax(min(58%, 300px), 1.1fr);
+          grid-template-rows: auto minmax(0, 1fr); column-gap: 14px;
+        }
+        .stage { grid-row: 1 / 3; padding-bottom: var(--bottom); }
+        #canvasFrame {
+          width: min(100%, calc(var(--screen-height) - var(--top) - var(--bottom) - 100px));
+        }
+        .status-bar { justify-content: space-evenly; }
+        @media (max-width: 640px) {
+          .btn-mini { justify-content: center; }
+          .btn-mini span { display: none; }
+        }
+      }
+    }
+
+    #previewDialog {
+      padding: 0; margin: auto; border: 0; max-width: 100%; max-height: 100%;
+      color: white; background: transparent;
+    }
+    #previewDialog::backdrop { background: #121317; }
+    #previewDialog #artCanvas {
+      width: min(100vw, calc(var(--screen-height) - 100px - env(safe-area-inset-bottom, 0px)));
+      height: auto; aspect-ratio: 1;
+    }
+    #btnClosePreview { display: block; margin: 14px auto 0; padding-inline: 24px; }
+    @media (orientation: landscape) and (min-width: 480px) {
+      #previewDialog[open] { display: flex; align-items: center; gap: 16px; }
+      #previewDialog #artCanvas { width: min(calc(100vw - 160px), var(--screen-height)); }
+      #btnClosePreview { margin: 0; }
     }
   </style>
 </head>
@@ -258,7 +318,9 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>千本针</h1>
+        <h1><svg class="mobile-only" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" fill-rule="evenodd" d="M1 23 17.8 2.2a2.84 2.84 0 0 1 4 4ZM16.9 7.1a.85.85 0 0 0 1.2 1.2l2.5-2.5a.85.85 0 0 0-1.2-1.2Z"/>
+        </svg>千本针</h1>
         <p class="sub">输入任意图片提取边缘，通过针的数量、尺寸与随机性在「纯粹散落」与「轮廓浮现」之间寻找平衡</p>
       </div>
       <div class="actions">
@@ -278,21 +340,25 @@
         <div class="status-bar">
           <span id="statusText" class="mono">就绪</span>
           <span class="desktop-only">点击画布可移动「朱红点睛针」 · 拖入图片可直接替换</span>
-          <button id="btnExpandPreview" class="mobile-only btn-mini">放大预览</button>
+          <button id="btnExpandPreview" class="mobile-only btn-mini" aria-label="放大预览" aria-haspopup="dialog">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+            </svg><span>放大预览</span>
+          </button>
         </div>
       </section>
 
       <!-- Mobile quick-jump navigation (left-to-right matches top-to-bottom card order) -->
       <nav class="mobile-tabs" aria-label="参数分区">
         <button data-target="cardInput">图像边缘</button>
-        <button data-target="cardCore" class="tab-active">核心参数</button>
+        <button data-target="cardCore" aria-current="location">核心参数</button>
         <button data-target="cardStyle">算法样式</button>
       </nav>
 
       <aside class="panel" id="controlPanel">
         <div class="card" id="cardInput">
           <div class="card-head">
-            <h2 class="card-title">1 · 图像输入与边缘提取</h2>
+            <h2 class="card-title"><span class="desktop-only">1 · </span>图像输入<span class="desktop-only">与边缘提取</span></h2>
             <div class="btn-group">
               <button id="btnPresetLena">Lena 预设</button>
               <button id="btnUpload" class="primary">上传图片</button>
@@ -319,30 +385,31 @@
 
         <div class="card" id="cardCore">
           <div class="card-head">
-            <h2 class="card-title">2 · 核心平衡控制</h2>
+            <h2 class="card-title desktop-only">2 · 核心平衡控制</h2>
+            <span class="mobile-only muted">左右拖动圆点调节</span>
             <span id="balanceHint" class="accent-txt">清晰轮廓刻画</span>
           </div>
           <div class="field">
-            <div class="field-row"><label for="randomness" class="strong">随机性 (Randomness)</label><span id="valRandomness" class="mono strong">0%</span></div>
+            <div class="field-row"><label for="randomness" class="strong">随机性<span class="desktop-only"> (Randomness)</span></label><span id="valRandomness" class="mono strong">0%</span></div>
             <input id="randomness" type="range" min="0" max="100" step="1" value="0" />
             <div class="scale-ticks"><span>0% 清晰轮廓</span><span>50% 似有若无</span><span>100% 全屏纯随机</span></div>
           </div>
           <div class="field">
-            <div class="field-row"><label for="needleCount" class="strong">针的数量 (Count)</label><span id="valCount" class="mono strong">3200</span></div>
+            <div class="field-row"><label for="needleCount" class="strong">针的数量<span class="desktop-only"> (Count)</span></label><span id="valCount" class="mono strong">3200</span></div>
             <input id="needleCount" type="range" min="60" max="3200" step="20" value="3200" />
           </div>
           <div class="field">
-            <div class="field-row"><label for="needleSize" class="strong">针的大小 (Size)</label><span id="valSize" class="mono strong">1.25×</span></div>
+            <div class="field-row"><label for="needleSize" class="strong">针的大小<span class="desktop-only"> (Size)</span></label><span id="valSize" class="mono strong">1.25×</span></div>
             <input id="needleSize" type="range" min="0.45" max="3.20" step="0.05" value="1.25" />
           </div>
           <div class="field">
-            <div class="field-row"><label for="spread" class="muted">边缘疏密带宽 (Spread)</label><span id="valSpread" class="mono">1.2×</span></div>
+            <div class="field-row"><label for="spread" class="muted">边缘疏密带宽<span class="desktop-only"> (Spread)</span></label><span id="valSpread" class="mono">1.2×</span></div>
             <input id="spread" type="range" min="0.3" max="2.5" step="0.1" value="1.2" />
           </div>
         </div>
 
         <div class="card" id="cardStyle">
-          <h2 class="card-title">3 · 散落算法与画面气质</h2>
+          <h2 class="card-title"><span class="desktop-only">3 · </span>散落算法与画面气质</h2>
           <div class="grid-3">
             <button data-algo="bestk" class="algoBtn">随机择优</button>
             <button data-algo="puredensity" class="algoBtn">纯密乱向</button>
@@ -382,6 +449,9 @@
       </aside>
     </div>
   </div>
+  <dialog id="previewDialog" aria-label="放大预览">
+    <button id="btnClosePreview" type="button">收起预览</button>
+  </dialog>
   <script>
   (() => {
     "use strict";
@@ -390,7 +460,8 @@
     // 1. State & Constants
     // =========================================================================
     const FIELD_RES = 256;          // Internal edge / structure-tensor field resolution
-    const DISPLAY_RES = window.innerWidth <= 960 ? 900 : 1280; // Retina-crisp & fast on mobile
+    let compactLayout = false;
+    let displayRes = 1280;
     const EXPORT_RES = 2048;        // High-res PNG export resolution
 
     const ALGO_DESCS = {
@@ -464,7 +535,7 @@
     const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
     let imgRect = { x0: 0, y0: 0, x1: FIELD_RES, y1: FIELD_RES };
 
-    // Cached paper textures per theme at DISPLAY_RES
+    // Cached paper textures per theme and preview resolution
     const paperCache = {};
 
     // Computed field data
@@ -1051,7 +1122,7 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, res, res);
 
-      if (res === DISPLAY_RES) paperCache[cacheKey] = c;
+      if (res === displayRes) paperCache[cacheKey] = c;
       return c;
     }
 
@@ -1099,7 +1170,7 @@
       ctx.drawImage(getPaperCanvas(state.theme, res), 0, 0);
 
       // Optional subtle edge-field diagnostic overlay
-      if (state.showEdgeOverlay && res === DISPLAY_RES) {
+      if (state.showEdgeOverlay && res === displayRes) {
         const ec = document.createElement("canvas");
         ec.width = FIELD_RES;
         ec.height = FIELD_RES;
@@ -1310,7 +1381,7 @@
     function generateAndDraw() {
       const t0 = performance.now();
       lastNeedles = generateNeedles();
-      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      renderToCanvas(artCanvas, lastNeedles, displayRes);
       const dt = (performance.now() - t0).toFixed(1);
 
       const pct = Math.round(state.randomness * 100);
@@ -1319,7 +1390,9 @@
       else if (pct >= 30) balanceHint.textContent = "审美平衡态";
       else balanceHint.textContent = "清晰轮廓刻画";
 
-      statusText.textContent = `${lastNeedles.length} 根针 · 尺寸 ${state.size.toFixed(2)}× · 随机性 ${pct}% · ${dt} ms`;
+      statusText.textContent = compactLayout
+        ? `${lastNeedles.length} 根针 · ${state.size.toFixed(2)}× · 随机性 ${pct}%`
+        : `${lastNeedles.length} 根针 · 尺寸 ${state.size.toFixed(2)}× · 随机性 ${pct}% · ${dt} ms`;
     }
 
     function syncButtonStates() {
@@ -1346,10 +1419,7 @@
       activeCls.forEach(c => btnEdge.classList.toggle(c, state.showEdgeOverlay));
     }
 
-    // Touch-safe custom slider wrapper:
-    // - On mobile touch: requires deliberate horizontal movement (|dx| >= 10px & |dx| > 1.35*|dy|)
-    //   before capturing; vertical swipes & momentum-stop taps NEVER accidentally move sliders!
-    // - On desktop mouse: instant click-to-jump + smooth dragging.
+    // One pointer event stream avoids a second mouse action after a touch ends.
     function enhanceRangeSlider(inputEl) {
       const min = parseFloat(inputEl.min);
       const max = parseFloat(inputEl.max);
@@ -1362,6 +1432,9 @@
       const wrap = document.createElement("div");
       wrap.className = "tslider";
       wrap.setAttribute("role", "slider");
+      const label = inputEl.labels[0];
+      label.id = inputEl.id + "Label";
+      wrap.setAttribute("aria-labelledby", label.id);
       wrap.setAttribute("tabindex", "0");
       wrap.setAttribute("aria-valuemin", min);
       wrap.setAttribute("aria-valuemax", max);
@@ -1393,85 +1466,49 @@
         inputEl.dispatchEvent(new Event("input", { bubbles: true }));
       }
 
-      // Desktop mouse interaction (click-to-jump + drag)
-      wrap.addEventListener("mousedown", e => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        wrap.classList.add("dragging");
-        const rect = wrap.getBoundingClientRect();
-        const updateFromX = clientX => {
-          const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-          commitValue(min + ratio * (max - min));
+      let drag = null;
+      function finishDrag(e) {
+        if (!drag || drag.id !== e.pointerId) return;
+        if (e.type === "pointercancel" && !drag.mouse) commitValue(drag.value);
+        drag = null;
+        wrap.classList.remove("dragging");
+        if (wrap.hasPointerCapture(e.pointerId)) wrap.releasePointerCapture(e.pointerId);
+      }
+
+      function moveDrag(e) {
+        if (!drag || drag.id !== e.pointerId) return;
+        const dx = e.clientX - drag.x;
+        const dy = e.clientY - drag.y;
+        if (!drag.active) {
+          // Once a swipe looks like scrolling, ignore the rest of that gesture.
+          if (Math.abs(dx) < 10 && Math.abs(dy) < 6) return;
+          if (Math.abs(dx) < 2 * Math.abs(dy)) return finishDrag(e);
+          drag.active = true;
+          wrap.classList.add("dragging");
+        }
+        const delta = (drag.mouse ? e.clientX - drag.rect.left : dx) / drag.rect.width;
+        commitValue((drag.mouse ? min : drag.value) + delta * (max - min));
+      }
+
+      wrap.addEventListener("pointerdown", e => {
+        if (drag || e.button !== 0 || !e.isPrimary) return;
+        const mouse = e.pointerType === "mouse";
+        // Touching the track is always safe, even when a scroll starts sideways.
+        if (!mouse && e.target !== thumb) return;
+        drag = {
+          id: e.pointerId, mouse, active: mouse, rect: wrap.getBoundingClientRect(),
+          x: e.clientX, y: e.clientY, value: inputEl.valueAsNumber
         };
-        updateFromX(e.clientX);
-        const onMove = ev => updateFromX(ev.clientX);
-        const onUp = () => {
-          wrap.classList.remove("dragging");
-          window.removeEventListener("mousemove", onMove);
-          window.removeEventListener("mouseup", onUp);
-        };
-        window.addEventListener("mousemove", onMove);
-        window.addEventListener("mouseup", onUp);
+        wrap.setPointerCapture(e.pointerId);
+        if (mouse) {
+          wrap.classList.add("dragging");
+          moveDrag(e);
+        }
       });
-
-      // Mobile touch interaction: strict horizontal-intent lock so vertical scrolling NEVER triggers slider!
-      let touchMode = null; // null | 'pending' | 'scroll' | 'drag'
-      let startX = 0, startY = 0, startVal = 0, trackRect = null, startedNearThumb = false;
-
-      wrap.addEventListener("touchstart", e => {
-        if (e.touches.length !== 1) return;
-        const t = e.touches[0];
-        trackRect = wrap.getBoundingClientRect();
-        startX = t.clientX;
-        startY = t.clientY;
-        startVal = parseFloat(inputEl.value);
-        const pct = max > min ? (startVal - min) / (max - min) : 0;
-        const thumbX = trackRect.left + pct * trackRect.width;
-        startedNearThumb = Math.abs(startX - thumbX) <= 30;
-        touchMode = "pending";
-      }, { passive: true });
-
-      wrap.addEventListener("touchmove", e => {
-        if (!touchMode || touchMode === "scroll" || e.touches.length !== 1) return;
-        const t = e.touches[0];
-        const dx = t.clientX - startX;
-        const dy = t.clientY - startY;
-        const adx = Math.abs(dx);
-        const ady = Math.abs(dy);
-
-        if (touchMode === "pending") {
-          if (Math.hypot(dx, dy) < 8) return;
-          if (ady > adx * 0.85) {
-            touchMode = "scroll";
-            return;
-          }
-          if (adx >= 10 && adx > ady * 1.35) {
-            touchMode = "drag";
-            wrap.classList.add("dragging");
-          } else {
-            return;
-          }
-        }
-
-        if (touchMode === "drag") {
-          e.preventDefault();
-          if (startedNearThumb) {
-            const ratio = Math.max(0, Math.min(1, (t.clientX - trackRect.left) / trackRect.width));
-            commitValue(min + ratio * (max - min));
-          } else {
-            // Smooth relative adjustment from starting value (zero surprise jumps!)
-            const deltaVal = (dx / trackRect.width) * (max - min);
-            commitValue(startVal + deltaVal);
-          }
-        }
-      }, { passive: false });
-
-      const endTouch = () => {
-        if (touchMode === "drag") wrap.classList.remove("dragging");
-        touchMode = null;
-      };
-      wrap.addEventListener("touchend", endTouch, { passive: true });
-      wrap.addEventListener("touchcancel", endTouch, { passive: true });
+      wrap.addEventListener("pointermove", moveDrag);
+      wrap.addEventListener("pointerup", finishDrag);
+      wrap.addEventListener("pointercancel", finishDrag);
+      wrap.addEventListener("lostpointercapture", finishDrag);
 
       // Keyboard accessibility
       wrap.addEventListener("keydown", e => {
@@ -1547,7 +1584,7 @@
       btn.addEventListener("click", () => {
         state.needleStyle = btn.dataset.style;
         syncButtonStates();
-        renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+        renderToCanvas(artCanvas, lastNeedles, displayRes);
       });
     });
 
@@ -1555,7 +1592,7 @@
       btn.addEventListener("click", () => {
         state.theme = btn.dataset.theme;
         syncButtonStates();
-        renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+        renderToCanvas(artCanvas, lastNeedles, displayRes);
       });
     });
 
@@ -1569,7 +1606,7 @@
 
     document.getElementById("chkShadow").addEventListener("change", e => {
       state.shadows = e.target.checked;
-      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      renderToCanvas(artCanvas, lastNeedles, displayRes);
     });
 
     document.getElementById("chkLengthVar").addEventListener("change", e => {
@@ -1586,7 +1623,7 @@
     document.getElementById("btnToggleEdge").addEventListener("click", () => {
       state.showEdgeOverlay = !state.showEdgeOverlay;
       syncButtonStates();
-      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      renderToCanvas(artCanvas, lastNeedles, displayRes);
     });
 
     document.getElementById("btnPresetLena").addEventListener("click", () => {
@@ -1675,55 +1712,68 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
-    // Mobile preview expand/collapse + quick section jump tabs
-    const stageArea = document.getElementById("stageArea");
+    // Reuse the live canvas in the enlarged preview, keeping the panel in place.
+    const previewDialog = document.getElementById("previewDialog");
     const btnExpandPreview = document.getElementById("btnExpandPreview");
-    const controlPanel = document.getElementById("controlPanel");
-    const mobileTabBtns = document.querySelectorAll(".mobile-tabs button");
-
     btnExpandPreview.addEventListener("click", () => {
-      const expanded = stageArea.classList.toggle("preview-expanded");
-      btnExpandPreview.textContent = expanded ? "收起预览" : "放大预览";
+      previewDialog.showModal();
+      previewDialog.prepend(artCanvas);
     });
+    document.getElementById("btnClosePreview").addEventListener("click", () => previewDialog.close());
+    previewDialog.addEventListener("close", () => canvasFrame.prepend(artCanvas));
 
-    function setActiveMobileTab(targetId) {
-      mobileTabBtns.forEach(b => b.classList.toggle("tab-active", b.dataset.target === targetId));
+    const controlPanel = document.getElementById("controlPanel");
+    const mobileTabs = document.querySelector(".mobile-tabs");
+    const tabButtons = Array.from(mobileTabs.querySelectorAll("button"));
+    const cards = tabButtons.map(btn => document.getElementById(btn.dataset.target));
+    let currentCard = document.getElementById("cardCore");
+
+    function markSection(card) {
+      currentCard = card;
+      tabButtons.forEach(btn => {
+        if (btn.dataset.target === card.id) btn.setAttribute("aria-current", "location");
+        else btn.removeAttribute("aria-current");
+      });
     }
 
-    mobileTabBtns.forEach(btn => {
+    tabButtons.forEach((btn, i) => {
       btn.addEventListener("click", () => {
-        const card = document.getElementById(btn.dataset.target);
-        if (!card) return;
-        setActiveMobileTab(btn.dataset.target);
-        if (stageArea.classList.contains("preview-expanded")) {
-          stageArea.classList.remove("preview-expanded");
-          btnExpandPreview.textContent = "放大预览";
-        }
-        controlPanel.scrollTo({ top: Math.max(0, card.offsetTop - 4), behavior: "smooth" });
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+        controlPanel.scrollTo({ top: cards[i].offsetTop, behavior });
       });
     });
 
     controlPanel.addEventListener("scroll", () => {
-      if (window.innerWidth > 960) return;
-      const cards = ["cardInput", "cardCore", "cardStyle"].map(id => document.getElementById(id));
-      const scrollTop = controlPanel.scrollTop + 40;
-      let activeId = "cardInput";
-      for (const c of cards) {
-        if (c && c.offsetTop <= scrollTop) activeId = c.id;
+      if (!compactLayout) return;
+      let active = cards[0];
+      for (const card of cards) {
+        if (card.offsetTop <= controlPanel.scrollTop + 30) active = card;
       }
-      setActiveMobileTab(activeId);
+      if (active !== currentCard) markSection(active);
     }, { passive: true });
 
-    // On mobile startup, land directly on Core Balance controls (Card 2) with zero flicker
-    if (window.innerWidth <= 960) {
-      requestAnimationFrame(() => {
-        const core = document.getElementById("cardCore");
-        if (core) {
-          controlPanel.scrollTop = Math.max(0, core.offsetTop - 4);
-          setActiveMobileTab("cardCore");
-        }
-      });
+    // CSS decides the layout. Follow it on load, rotation and window resizing.
+    let tabsWidth = -1;
+    function syncLayout() {
+      const width = mobileTabs.offsetWidth;
+      if (tabsWidth === width) return;
+      tabsWidth = width;
+      compactLayout = width > 0;
+      if (compactLayout) {
+        markSection(currentCard);
+        controlPanel.scrollTop = currentCard.offsetTop;
+      } else if (previewDialog.open) {
+        previewDialog.close();
+      }
+      const res = compactLayout ? 900 : 1280;
+      if (displayRes !== res) {
+        displayRes = res;
+        if (lastNeedles.length) scheduleRender();
+      }
     }
+    syncLayout();
+    if ("ResizeObserver" in window) new ResizeObserver(syncLayout).observe(mobileTabs);
+    else window.addEventListener("resize", syncLayout);
 
     // Live host theme sync
     window.addEventListener("themechange", () => {
