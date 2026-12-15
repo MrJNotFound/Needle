@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>千本针 · 边缘随机散落算法界面</title>
+  <style>
+    :root {
+      --background: #141519;
+      --card: #1c1e24;
+      --border: #2c303a;
+      --foreground: #eceef2;
+      --muted-foreground: #969da9;
+      --primary: #c93b31;
+      --primary-foreground: #ffffff;
+      --accent: #262932;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f4f2ee;
+        --card: #ffffff;
+        --border: #e2dfd7;
+        --foreground: #1e2024;
+        --muted-foreground: #6e727c;
+        --primary: #b82b20;
+        --primary-foreground: #ffffff;
+        --accent: #f0ede6;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 0;
+      background: var(--background); color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+    .sub { margin: 3px 0 0; font-size: 12px; color: var(--muted-foreground); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      font: inherit; font-size: 12px; font-weight: 500;
+      padding: 6px 12px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      cursor: pointer; transition: background 0.14s, opacity 0.14s, border-color 0.14s;
+    }
+    button:hover { background: var(--accent); }
+    button.primary, button.bg-\[var\(--primary\)\] {
+      background: var(--primary); color: var(--primary-foreground); border-color: transparent;
+    }
+    button.primary:hover, button.bg-\[var\(--primary\)\]:hover { opacity: 0.9; background: var(--primary); }
+    .layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 4fr); gap: 20px; align-items: start; }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+    .stage { max-width: 740px; width: 100%; margin: 0 auto; }
+    #canvasFrame {
+      position: relative; width: 100%; aspect-ratio: 1 / 1;
+      border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+      background: var(--card); box-shadow: 0 2px 12px rgba(0,0,0,0.08); user-select: none;
+    }
+    #canvasFrame.drop-active { outline: 2px dashed var(--primary); outline-offset: -6px; }
+    #artCanvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    #dropOverlay {
+      position: absolute; inset: 0; pointer-events: none;
+      background: rgba(20,21,25,0.72); backdrop-filter: blur(2px);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #dropOverlay.hidden { display: none; }
+    .drop-pill {
+      padding: 10px 18px; border-radius: 8px; background: var(--card);
+      border: 1px solid var(--border); color: var(--foreground); font-size: 13px; font-weight: 500;
+    }
+    .status-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+      margin-top: 8px; font-size: 12px; color: var(--muted-foreground);
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .panel { display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted-foreground); }
+    .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .thumb-box { aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); background: var(--background); margin-top: 4px; }
+    .thumb-box canvas { width: 100%; height: 100%; display: block; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .muted { color: var(--muted-foreground); font-size: 12px; }
+    .strong { font-weight: 600; color: var(--foreground); }
+    .accent-txt { color: var(--primary); font-size: 12px; font-weight: 500; }
+    .scale-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted-foreground); }
+    .desc { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.55; }
+    .divider { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .inline-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+    .btn-group { display: flex; gap: 6px; }
+    .btn-group button { padding: 4px 9px; }
+    label.chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; user-select: none; }
+    .hidden { display: none; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%;
+      height: 4px; border-radius: 999px; background: var(--border); outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 999px; background: var(--primary); cursor: pointer;
+      border: 2px solid var(--card); box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>千本针 · 边缘散落生成界面</h1>
+        <p class="sub">输入任意图片提取边缘，通过针的数量、尺寸与随机性在「纯粹散落」与「轮廓浮现」之间寻找平衡</p>
+      </div>
+      <div class="actions">
+        <button id="btnReseed">重新抛撒</button>
+        <button id="btnToggleEdge">预览边缘场</button>
+        <button id="btnExportSVG">导出 SVG</button>
+        <button id="btnExportPNG" class="primary">导出高清 PNG</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="stage">
+        <div id="canvasFrame">
+          <canvas id="artCanvas"></canvas>
+          <div id="dropOverlay" class="hidden"><div class="drop-pill">松开即可载入图片并重新抛针</div></div>
+        </div>
+        <div class="status-bar">
+          <span id="statusText" class="mono">就绪</span>
+          <span>点击画布可移动「朱红点睛针」 · 拖入图片可直接替换</span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">1 · 图像输入与边缘提取</h2>
+            <div class="btn-group">
+              <button id="btnPresetLena">Lena 预设</button>
+              <button id="btnUpload" class="primary">上传图片</button>
+              <input id="fileInput" type="file" accept="image/*" class="hidden" />
+            </div>
+          </div>
+          <div class="thumbs">
+            <div><div class="muted">原图</div><div class="thumb-box"><canvas id="thumbOrig" width="160" height="160"></canvas></div></div>
+            <div><div class="muted">提取边缘场</div><div class="thumb-box"><canvas id="thumbEdge" width="160" height="160"></canvas></div></div>
+          </div>
+          <div class="grid-2">
+            <button data-edgemode="sobel" class="edgeModeBtn">边缘轮廓 (Sobel)</button>
+            <button data-edgemode="luma" class="edgeModeBtn">明暗剪影 (反差)</button>
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="edgeThresh" class="muted">边缘阈值（去杂讯）</label><span id="valEdgeThresh" class="mono">0.10</span></div>
+            <input id="edgeThresh" type="range" min="0.02" max="0.55" step="0.01" value="0.10" />
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="edgeBlur" class="muted">预处理平滑</label><span id="valEdgeBlur" class="mono">0.4</span></div>
+            <input id="edgeBlur" type="range" min="0.4" max="4.5" step="0.2" value="0.4" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">2 · 核心平衡控制</h2>
+            <span id="balanceHint" class="accent-txt">清晰轮廓刻画</span>
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="randomness" class="strong">随机性 (Randomness)</label><span id="valRandomness" class="mono strong">0%</span></div>
+            <input id="randomness" type="range" min="0" max="100" step="1" value="0" />
+            <div class="scale-ticks"><span>0% 清晰轮廓</span><span>50% 似有若无</span><span>100% 全屏纯随机</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="needleCount" class="strong">针的数量 (Count)</label><span id="valCount" class="mono strong">3200</span></div>
+            <input id="needleCount" type="range" min="60" max="3200" step="20" value="3200" />
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="needleSize" class="strong">针的大小 (Size)</label><span id="valSize" class="mono strong">1.25×</span></div>
+            <input id="needleSize" type="range" min="0.45" max="3.20" step="0.05" value="1.25" />
+          </div>
+          <div class="field">
+            <div class="field-row"><label for="spread" class="muted">边缘疏密带宽 (Spread)</label><span id="valSpread" class="mono">1.2×</span></div>
+            <input id="spread" type="range" min="0.3" max="2.5" step="0.1" value="1.2" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">3 · 散落算法与画面气质</h2>
+          <div class="grid-3">
+            <button data-algo="bestk" class="algoBtn">随机择优</button>
+            <button data-algo="puredensity" class="algoBtn">纯密乱向</button>
+            <button data-algo="flow" class="algoBtn">流场吸附</button>
+          </div>
+          <p id="algoDesc" class="desc"></p>
+          <div class="divider">
+            <div class="inline-row">
+              <span class="muted">针的样式</span>
+              <div class="btn-group">
+                <button data-style="metallic" class="styleBtn">银色金属</button>
+                <button data-style="silhouette" class="styleBtn">纯色剪影</button>
+              </div>
+            </div>
+            <div class="inline-row">
+              <span class="muted">纸面底色</span>
+              <div class="btn-group">
+                <button data-theme="washi" class="themeBtn">和纸浅</button>
+                <button data-theme="ink" class="themeBtn">深墨夜</button>
+                <button data-theme="slate" class="themeBtn">灰蓝冷</button>
+              </div>
+            </div>
+            <div class="inline-row">
+              <span class="muted">朱红点睛针</span>
+              <div class="btn-group">
+                <button data-red="0" class="redBtn">无</button>
+                <button data-red="1" class="redBtn">1 根</button>
+                <button data-red="5" class="redBtn">微簇</button>
+              </div>
+            </div>
+            <div class="inline-row">
+              <label class="chk"><input id="chkShadow" type="checkbox" checked /> 柔和针影</label>
+              <label class="chk"><input id="chkLengthVar" type="checkbox" checked /> 长短自然参差</label>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. State & Constants
+    // =========================================================================
+    const FIELD_RES = 256;          // Internal edge / structure-tensor field resolution
+    const DISPLAY_RES = 1280;       // Crisp live canvas resolution
+    const EXPORT_RES = 2048;        // High-res PNG export resolution
+
+    const ALGO_DESCS = {
+      bestk: "「随机择优」每次完全随机抛掷多根候选针，按整根针身与边缘的契合度及覆盖稀疏度择优保留；随机性拉满时退化为单次纯随机抛撒。大尺寸针也极为优雅自然。",
+      puredensity: "「纯密乱向」每根针的朝向 100% 完全随机，绝不强行顺着线条掰弯，仅凭针落点在边缘附近的疏密统计浮现形状——最具散落呼吸感与点彩韵味。",
+      flow: "「流场吸附」基于二维结构张量提取平滑切向流场，边缘附近的针在随机扰动下倾向顺势排列，远离边缘或提高随机性后逐渐散开为全屏均匀随机。"
+    };
+
+    const THEMES = {
+      washi: {
+        base: [244, 240, 231],
+        grain: 6,
+        vignette: 0.045,
+        dark: false,
+        shadowColor: "rgba(92, 85, 76, 0.24)",
+        silhouetteColor: "#1d2026",
+        silhouetteRed: "#c2291f",
+        edgePreviewBg: "#f4f0e7",
+        edgePreviewInk: [45, 50, 58]
+      },
+      ink: {
+        base: [21, 24, 30],
+        grain: 5,
+        vignette: 0.16,
+        dark: true,
+        shadowColor: "rgba(0, 0, 0, 0.52)",
+        silhouetteColor: "#ece8df",
+        silhouetteRed: "#df3b2e",
+        edgePreviewBg: "#15181e",
+        edgePreviewInk: [220, 226, 236]
+      },
+      slate: {
+        base: [195, 204, 212],
+        grain: 6,
+        vignette: 0.06,
+        dark: false,
+        shadowColor: "rgba(55, 66, 78, 0.26)",
+        silhouetteColor: "#1b222c",
+        silhouetteRed: "#c2291f",
+        edgePreviewBg: "#c3ccd4",
+        edgePreviewInk: [32, 40, 50]
+      }
+    };
+
+    const state = {
+      edgeMode: "sobel",       // 'sobel' | 'luma'
+      edgeThresh: 0.10,
+      edgeBlur: 0.4,
+      randomness: 0.0,         // 0..1 (1 = 100% uniform random scatter)
+      count: 3200,
+      size: 1.25,              // multiplier for needle size
+      spread: 1.2,
+      algo: "flow",            // 'bestk' | 'puredensity' | 'flow'
+      needleStyle: "metallic", // 'metallic' | 'silhouette'
+      theme: "washi",          // 'washi' | 'ink' | 'slate'
+      redCount: 0,             // 0 | 1 | 5
+      shadows: true,
+      lengthVar: true,
+      showEdgeOverlay: false,
+      seed: 202612,
+      redAnchor: { x: 0.50, y: 0.50 }, // normalized 0..1 clickable focus
+      hasCustomAnchor: false
+    };
+
+    const DEFAULT_LENA_DATA_URI = "data:image/jpeg;base64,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";
+
+    // Cached offscreen source image (FIELD_RES x FIELD_RES) + exact drawn content rect
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = FIELD_RES;
+    srcCanvas.height = FIELD_RES;
+    const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+    let imgRect = { x0: 0, y0: 0, x1: FIELD_RES, y1: FIELD_RES };
+
+    // Cached paper textures per theme at DISPLAY_RES
+    const paperCache = {};
+
+    // Computed field data
+    let field = {
+      luma: new Float32Array(FIELD_RES * FIELD_RES),
+      edgeTight: new Float32Array(FIELD_RES * FIELD_RES),
+      edgeMed: new Float32Array(FIELD_RES * FIELD_RES),
+      edgeWide: new Float32Array(FIELD_RES * FIELD_RES),
+      tangent: new Float32Array(FIELD_RES * FIELD_RES),
+      coherence: new Float32Array(FIELD_RES * FIELD_RES),
+      edgePeak: { x: 0.5, y: 0.5 }
+    };
+
+    // Last generated needles (normalized coordinates [0..1] for resolution-independent PNG & SVG export!)
+    let lastNeedles = [];
+
+    // =========================================================================
+    // 2. Fast Deterministic PRNG (Mulberry32)
+    // =========================================================================
+    function makeRng(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function randn(rng) {
+      let u = 0, v = 0;
+      while (u === 0) u = rng();
+      while (v === 0) v = rng();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    // =========================================================================
+    // 3. Default Lena Preset & Uploaded Image Loader
+    // =========================================================================
+    function loadPresetLena() {
+      const img = new Image();
+      img.onload = () => {
+        srcCanvas.dataset.uploaded = "1";
+        loadUploadedImage(img);
+      };
+      img.src = DEFAULT_LENA_DATA_URI;
+    }
+
+    function loadUploadedImage(img) {
+      srcCtx.fillStyle = "#ffffff";
+      srcCtx.fillRect(0, 0, FIELD_RES, FIELD_RES);
+      const pad = Math.round(FIELD_RES * 0.06);
+      const avail = FIELD_RES - pad * 2;
+      const ratio = Math.min(avail / img.width, avail / img.height);
+      const dw = Math.max(4, Math.round(img.width * ratio));
+      const dh = Math.max(4, Math.round(img.height * ratio));
+      const dx = Math.round((FIELD_RES - dw) * 0.5);
+      const dy = Math.round((FIELD_RES - dh) * 0.5);
+      srcCtx.drawImage(img, dx, dy, dw, dh);
+
+      // Track exact drawn image bounds so edge extraction uses replicate padding instead of artificial border edges
+      imgRect = { x0: dx, y0: dy, x1: dx + dw, y1: dy + dh };
+      state.hasCustomAnchor = false;
+      updateOriginThumb();
+      computeEdgeFields();
+      generateAndDraw();
+    }
+
+    // =========================================================================
+    // 4. Image Processing: Separable Gaussian, Sobel, Structure Tensor
+    // =========================================================================
+    function gaussianBlur1D(src, w, h, sigma) {
+      if (sigma <= 0.2) return new Float32Array(src);
+      const radius = Math.max(1, Math.ceil(sigma * 2.6));
+      const kernel = new Float32Array(radius * 2 + 1);
+      let sum = 0;
+      const inv2s2 = 1 / (2 * sigma * sigma);
+      for (let i = -radius; i <= radius; i++) {
+        const v = Math.exp(-i * i * inv2s2);
+        kernel[i + radius] = v;
+        sum += v;
+      }
+      for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+
+      const tmp = new Float32Array(w * h);
+      const dst = new Float32Array(w * h);
+
+      // Horizontal pass
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          let acc = 0;
+          for (let k = -radius; k <= radius; k++) {
+            const xx = x + k < 0 ? 0 : (x + k >= w ? w - 1 : x + k);
+            acc += src[row + xx] * kernel[k + radius];
+          }
+          tmp[row + x] = acc;
+        }
+      }
+      // Vertical pass
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let acc = 0;
+          for (let k = -radius; k <= radius; k++) {
+            const yy = y + k < 0 ? 0 : (y + k >= h ? h - 1 : y + k);
+            acc += tmp[yy * w + x] * kernel[k + radius];
+          }
+          dst[y * w + x] = acc;
+        }
+      }
+      return dst;
+    }
+
+    function computeEdgeFields() {
+      const N = FIELD_RES;
+      const imgData = srcCtx.getImageData(0, 0, N, N).data;
+      const luma = new Float32Array(N * N);
+
+      for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+        const a = imgData[p + 3] / 255;
+        // Blend transparent pixels onto white
+        const r = imgData[p] * a + 255 * (1 - a);
+        const g = imgData[p + 1] * a + 255 * (1 - a);
+        const b = imgData[p + 2] * a + 255 * (1 - a);
+        luma[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      }
+
+      // Replicate-pad strictly interior pixels outward across image borders (BORDER_REPLICATE)
+      // so neither the canvas margin nor 1px anti-aliased frame edges trigger artificial Sobel borders!
+      const inset = (imgRect.x1 - imgRect.x0 > 8 && imgRect.y1 - imgRect.y0 > 8) ? 2 : 0;
+      const cx0 = Math.max(0, imgRect.x0 + inset);
+      const cy0 = Math.max(0, imgRect.y0 + inset);
+      const cx1 = Math.min(N - 1, imgRect.x1 - 1 - inset);
+      const cy1 = Math.min(N - 1, imgRect.y1 - 1 - inset);
+
+      const lumaPadded = new Float32Array(N * N);
+      for (let y = 0; y < N; y++) {
+        const sy = y < cy0 ? cy0 : (y > cy1 ? cy1 : y);
+        const dstRow = y * N;
+        const srcRow = sy * N;
+        for (let x = 0; x < N; x++) {
+          const sx = x < cx0 ? cx0 : (x > cx1 ? cx1 : x);
+          lumaPadded[dstRow + x] = luma[srcRow + sx];
+        }
+      }
+
+      const smooth = gaussianBlur1D(lumaPadded, N, N, state.edgeBlur);
+
+      // Sobel gradients + structure tensor components (strictly within content interior; zero outside!)
+      const gxArr = new Float32Array(N * N);
+      const gyArr = new Float32Array(N * N);
+      const mag = new Float32Array(N * N);
+      const jxx = new Float32Array(N * N);
+      const jyy = new Float32Array(N * N);
+      const jxy = new Float32Array(N * N);
+
+      const syStart = Math.max(1, cy0);
+      const syEnd   = Math.min(N - 2, cy1);
+      const sxStart = Math.max(1, cx0);
+      const sxEnd   = Math.min(N - 2, cx1);
+
+      for (let y = syStart; y <= syEnd; y++) {
+        const ym = (y - 1) * N, y0 = y * N, yp = (y + 1) * N;
+        for (let x = sxStart; x <= sxEnd; x++) {
+          const gx =
+            -smooth[ym + x - 1] + smooth[ym + x + 1]
+            - 2 * smooth[y0 + x - 1] + 2 * smooth[y0 + x + 1]
+            - smooth[yp + x - 1] + smooth[yp + x + 1];
+          const gy =
+            -smooth[ym + x - 1] - 2 * smooth[ym + x] - smooth[ym + x + 1]
+            + smooth[yp + x - 1] + 2 * smooth[yp + x] + smooth[yp + x + 1];
+          const idx = y0 + x;
+          gxArr[idx] = gx;
+          gyArr[idx] = gy;
+          mag[idx] = Math.hypot(gx, gy);
+          jxx[idx] = gx * gx;
+          jyy[idx] = gy * gy;
+          jxy[idx] = gx * gy;
+        }
+      }
+
+      // Compute primary signal (Sobel edge vs Luma darkness contrast)
+      const rawSignal = new Float32Array(N * N);
+      if (state.edgeMode === "sobel") {
+        // Normalize via 99th percentile for consistent sensitivity across photos & sketches
+        const sample = [];
+        for (let i = 0; i < mag.length; i += 4) if (mag[i] > 1e-4) sample.push(mag[i]);
+        sample.sort((a, b) => a - b);
+        const norm = sample.length ? Math.max(0.08, sample[Math.floor(sample.length * 0.985)]) : 1.0;
+        const th = state.edgeThresh;
+        for (let i = 0; i < mag.length; i++) {
+          const v = Math.min(1, mag[i] / norm);
+          // Smooth soft-knee threshold
+          rawSignal[i] = v <= th ? 0 : Math.pow((v - th) / (1 - th), 0.85);
+        }
+      } else {
+        // Luma darkness/contrast mode evaluated strictly inside the image content region
+        let borderSum = 0, borderCnt = 0;
+        for (let x = cx0; x <= cx1; x++) {
+          borderSum += smooth[cy0 * N + x] + smooth[cy1 * N + x];
+          borderCnt += 2;
+        }
+        const bgLuma = borderCnt > 0 ? borderSum / borderCnt : 1.0;
+        const th = state.edgeThresh;
+        for (let y = cy0; y <= cy1; y++) {
+          const row = y * N;
+          for (let x = cx0; x <= cx1; x++) {
+            const diff = Math.abs(smooth[row + x] - bgLuma);
+            rawSignal[row + x] = diff <= th ? 0 : Math.min(1, Math.pow((diff - th) / Math.max(0.15, 0.85 - th), 0.9));
+          }
+        }
+      }
+
+      // Multi-scale edge fields (tight, medium, wide) for smooth randomness & spread modulation
+      const sp = state.spread;
+      const edgeTight = gaussianBlur1D(rawSignal, N, N, Math.max(0.7, 1.0 * sp));
+      const edgeMed   = gaussianBlur1D(rawSignal, N, N, Math.max(1.5, 3.2 * sp));
+      const edgeWide  = gaussianBlur1D(rawSignal, N, N, Math.max(3.5, 9.5 * sp));
+
+      // Normalize each scale cleanly to [0, 1]
+      for (const arr of [edgeTight, edgeMed, edgeWide]) {
+        let mx = 1e-6;
+        for (let i = 0; i < arr.length; i++) if (arr[i] > mx) mx = arr[i];
+        for (let i = 0; i < arr.length; i++) arr[i] /= mx;
+      }
+
+      // Smooth structure tensor for silky 180-deg-invariant tangent flow
+      const sJxx = gaussianBlur1D(jxx, N, N, 4.2);
+      const sJyy = gaussianBlur1D(jyy, N, N, 4.2);
+      const sJxy = gaussianBlur1D(jxy, N, N, 4.2);
+
+      const tangent = new Float32Array(N * N);
+      const coherence = new Float32Array(N * N);
+      let bestScore = -1, peakX = 0.5, peakY = 0.5;
+
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const i = y * N + x;
+          const d = sJxx[i] - sJyy[i];
+          const s = sJxx[i] + sJyy[i] + 1e-8;
+          const root = Math.hypot(d, 2 * sJxy[i]);
+          // Tangent is perpendicular to gradient eigenvector
+          tangent[i] = 0.5 * Math.atan2(2 * sJxy[i], d) + Math.PI * 0.5;
+          coherence[i] = root / s;
+
+          // Center-weighted edge peak (nice default focal point for uploaded images)
+          const dx = x / N - 0.5, dy = y / N - 0.5;
+          const centerBias = Math.exp(-(dx * dx + dy * dy) * 5.0);
+          const sc = edgeTight[i] * centerBias;
+          if (sc > bestScore) {
+            bestScore = sc;
+            peakX = x / N;
+            peakY = y / N;
+          }
+        }
+      }
+
+      field = { luma, edgeTight, edgeMed, edgeWide, tangent, coherence, edgePeak: { x: peakX, y: peakY } };
+      if (!state.hasCustomAnchor && peakX && peakY && srcCanvas.dataset.uploaded === "1") {
+        state.redAnchor = { x: peakX, y: peakY };
+      }
+      updateEdgeThumb();
+    }
+
+    function sampleBilinear(arr, nx, ny) {
+      const N = FIELD_RES;
+      const fx = Math.max(0, Math.min(N - 1.001, nx * (N - 1)));
+      const fy = Math.max(0, Math.min(N - 1.001, ny * (N - 1)));
+      const x0 = fx | 0, y0 = fy | 0;
+      const tx = fx - x0, ty = fy - y0;
+      const i00 = y0 * N + x0;
+      const v0 = arr[i00] * (1 - tx) + arr[i00 + 1] * tx;
+      const v1 = arr[i00 + N] * (1 - tx) + arr[i00 + N + 1] * tx;
+      return v0 * (1 - ty) + v1 * ty;
+    }
+
+    // Build exact 2D CDF for O(log N) instant sampling
+    function buildCDF(probArr) {
+      const len = probArr.length;
+      const cdf = new Float64Array(len);
+      let acc = 0;
+      for (let i = 0; i < len; i++) {
+        acc += probArr[i];
+        cdf[i] = acc;
+      }
+      if (acc <= 1e-12) {
+        for (let i = 0; i < len; i++) cdf[i] = (i + 1) / len;
+      } else {
+        for (let i = 0; i < len; i++) cdf[i] /= acc;
+      }
+      return cdf;
+    }
+
+    function sampleFromCDF(cdf, rng) {
+      const r = rng();
+      let lo = 0, hi = cdf.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (cdf[mid] < r) lo = mid + 1;
+        else hi = mid;
+      }
+      const N = FIELD_RES;
+      const y = (lo / N) | 0;
+      const x = lo - y * N;
+      return {
+        x: (x + rng()) / N,
+        y: (y + rng()) / N
+      };
+    }
+
+    // =========================================================================
+    // 5. Three Stochastic Needle Generation Algorithms
+    //    Guaranteed: at randomness === 1.0 -> 100% pure uniform random scatter!
+    // =========================================================================
+    function generateNeedles() {
+      const rng = makeRng(state.seed);
+      const R = state.randomness; // 0..1
+      const N_NEEDLES = state.count;
+      const F = FIELD_RES;
+
+      // Base normalized needle length (relative to canvas width):
+      // At size=1.0 -> ~0.048 of canvas; at default size=1.60 -> ~0.077 (bold & clearly readable!)
+      const baseL = 0.048 * state.size;
+      const needles = [];
+
+      // Blend tight/med/wide edge map smoothly with randomness
+      const effEdge = new Float32Array(F * F);
+      const wMed = Math.min(1, R * 1.4);
+      const wWide = Math.max(0, (R - 0.35) / 0.65);
+      let meanE = 0;
+      for (let i = 0; i < F * F; i++) {
+        const v1 = field.edgeTight[i] * (1 - wMed) + field.edgeMed[i] * wMed;
+        const v2 = v1 * (1 - wWide * 0.7) + field.edgeWide[i] * (wWide * 0.7);
+        effEdge[i] = v2;
+        meanE += v2;
+      }
+      meanE = Math.max(1e-5, meanE / (F * F));
+
+      // Exact pure uniform shortcut at R >= 0.999
+      if (R >= 0.999) {
+        for (let i = 0; i < N_NEEDLES; i++) {
+          const L = state.lengthVar ? baseL * Math.max(0.55, Math.min(1.55, Math.exp(randn(rng) * 0.19))) : baseL;
+          needles.push({
+            x: rng(),
+            y: rng(),
+            theta: rng() * Math.PI * 2,
+            L,
+            w: L * (0.027 + rng() * 0.006),
+            red: false,
+            tone: randn(rng) * 0.04
+          });
+        }
+      } else if (state.algo === "bestk") {
+        // ---------------------------------------------------------------------
+        // ALGORITHM A: Stochastic Best-of-K Segment Matching + Anti-Clump Coverage
+        // Every candidate is proposed randomly (uniformly or softly guided),
+        // then scored along its ACTUAL 7-point needle shaft!
+        // When R -> 1: K -> 1 and uniform -> 100% pure uniform random scatter!
+        // ---------------------------------------------------------------------
+        const K = Math.max(1, Math.round(1 + 30 * Math.pow(1 - R, 1.9)));
+        // Mix between uniform proposal and mild edge proposal so K stays fast even for thin edges
+        const prob = new Float32Array(F * F);
+        const bgMix = Math.pow(R, 1.35);
+        for (let i = 0; i < F * F; i++) {
+          const eNorm = Math.pow(effEdge[i] / meanE, 0.75);
+          prob[i] = (1 - bgMix) * (0.18 + 0.82 * eNorm) + bgMix;
+        }
+        const cdf = buildCDF(prob);
+
+        const cov = new Float32Array(F * F);
+        const beta = 3.8 * (1 - R * 0.65);
+        const stamp = 260.0 / Math.max(140, N_NEEDLES);
+        const samples = 7;
+
+        for (let i = 0; i < N_NEEDLES; i++) {
+          const L = state.lengthVar ? baseL * Math.max(0.55, Math.min(1.55, Math.exp(randn(rng) * 0.19))) : baseL;
+          const usePureUniform = rng() < Math.pow(R, 1.85);
+
+          let best = null;
+          let bestScore = -1e9;
+          const tries = usePureUniform ? 1 : K;
+
+          for (let k = 0; k < tries; k++) {
+            const pos = (usePureUniform || rng() < R * 0.55)
+              ? { x: rng(), y: rng() }
+              : sampleFromCDF(cdf, rng);
+            const theta = rng() * Math.PI * 2;
+            const cosT = Math.cos(theta), sinT = Math.sin(theta);
+
+            if (tries === 1) {
+              best = { x: pos.x, y: pos.y, theta };
+              break;
+            }
+
+            let scoreSum = 0;
+            for (let m = 0; m < samples; m++) {
+              const s = (m / (samples - 1) - 0.5) * L;
+              const px = pos.x + s * cosT;
+              const py = pos.y + s * sinT;
+              if (px < 0 || px > 1 || py < 0 || py > 1) {
+                scoreSum -= 0.08;
+                continue;
+              }
+              const ix = Math.min(F - 1, (px * F) | 0);
+              const iy = Math.min(F - 1, (py * F) | 0);
+              const idx = iy * F + ix;
+              // Multiplicative saturation: always prefers uncovered edges over covered ones,
+              // yet covered edges remain > 0 so needles never flee into empty space at low R!
+              scoreSum += effEdge[idx] / (1.0 + beta * cov[idx]);
+            }
+            const thermal = randn(rng) * (0.025 + 0.22 * R);
+            const score = (scoreSum / samples) + thermal;
+            if (score > bestScore) {
+              bestScore = score;
+              best = { x: pos.x, y: pos.y, theta };
+            }
+          }
+
+          // Stamp placed needle into coverage grid so needles spread cleanly along contours
+          const cosT = Math.cos(best.theta), sinT = Math.sin(best.theta);
+          for (let m = 0; m < samples; m++) {
+            const s = (m / (samples - 1) - 0.5) * L;
+            const px = best.x + s * cosT;
+            const py = best.y + s * sinT;
+            if (px >= 0 && px < 1 && py >= 0 && py < 1) {
+              const ix = Math.min(F - 1, (px * F) | 0);
+              const iy = Math.min(F - 1, (py * F) | 0);
+              cov[iy * F + ix] += stamp;
+              if (ix + 1 < F) cov[iy * F + ix + 1] += stamp * 0.45;
+              if (ix > 0)     cov[iy * F + ix - 1] += stamp * 0.45;
+              if (iy + 1 < F) cov[(iy + 1) * F + ix] += stamp * 0.45;
+              if (iy > 0)     cov[(iy - 1) * F + ix] += stamp * 0.45;
+            }
+          }
+
+          needles.push({
+            x: best.x,
+            y: best.y,
+            theta: best.theta,
+            L,
+            w: L * (0.027 + rng() * 0.006),
+            red: false,
+            tone: randn(rng) * 0.04
+          });
+        }
+      } else {
+        // ---------------------------------------------------------------------
+        // ALGORITHM B ('puredensity') & C ('flow')
+        // Spatial density blends smoothly: (1 - alpha)*EdgeDensity + alpha*Uniform
+        // ---------------------------------------------------------------------
+        const alpha = Math.pow(R, 1.55); // 0 -> edge only, 1 -> pure uniform
+        const gamma = 1.25 - 0.55 * R;
+        const prob = new Float32Array(F * F);
+        let sumE = 0;
+        for (let i = 0; i < F * F; i++) {
+          const v = Math.pow(effEdge[i], gamma);
+          prob[i] = v;
+          sumE += v;
+        }
+        const invMean = sumE > 1e-6 ? (F * F) / sumE : 1;
+        for (let i = 0; i < F * F; i++) {
+          prob[i] = (1 - alpha) * (prob[i] * invMean) + alpha;
+        }
+        const cdf = buildCDF(prob);
+
+        const posJitter = 0.032 * Math.pow(R, 1.15);
+
+        for (let i = 0; i < N_NEEDLES; i++) {
+          const p = sampleFromCDF(cdf, rng);
+          let x = p.x + randn(rng) * posJitter;
+          let y = p.y + randn(rng) * posJitter;
+          // Wrap/clamp gracefully within frame
+          if (x < 0 || x > 1) x = rng();
+          if (y < 0 || y > 1) y = rng();
+
+          const L = state.lengthVar ? baseL * Math.max(0.55, Math.min(1.55, Math.exp(randn(rng) * 0.19))) : baseL;
+          let theta;
+
+          if (state.algo === "puredensity") {
+            // 100% pure random orientation — silhouette emerges strictly from statistical density!
+            theta = rng() * Math.PI * 2;
+          } else {
+            // Structure-tensor tangent orientation modulated smoothly by randomness & local edge strength
+            const eLocal = sampleBilinear(field.edgeMed, x, y);
+            const coh = sampleBilinear(field.coherence, x, y);
+            const alignProb = (1 - Math.pow(R, 1.25)) * Math.min(1, eLocal * 1.65) * (0.35 + 0.65 * coh);
+            if (rng() < alignProb) {
+              const tan = sampleBilinear(field.tangent, x, y);
+              const angStd = (0.12 + 1.45 * Math.pow(R, 1.3)) * (1.15 - 0.45 * eLocal);
+              theta = tan + randn(rng) * angStd + (rng() < 0.5 ? Math.PI : 0);
+            } else {
+              theta = rng() * Math.PI * 2;
+            }
+          }
+
+          needles.push({
+            x,
+            y,
+            theta,
+            L,
+            w: L * (0.027 + rng() * 0.006),
+            red: false,
+            tone: randn(rng) * 0.04
+          });
+        }
+      }
+
+      // Mark signature vermilion red focal needle(s) nearest to user's anchor (or random if R=100%)
+      if (state.redCount > 0 && needles.length > 0) {
+        const ax = R >= 0.999 ? rng() : state.redAnchor.x;
+        const ay = R >= 0.999 ? rng() : state.redAnchor.y;
+        const idxDist = needles.map((nd, idx) => ({
+          idx,
+          d: Math.hypot(nd.x - ax, nd.y - ay)
+        }));
+        idxDist.sort((a, b) => a.d - b.d);
+        const kRed = Math.min(state.redCount, needles.length);
+        for (let j = 0; j < kRed; j++) {
+          const target = needles[idxDist[j].idx];
+          target.red = true;
+          if (state.redCount === 1) {
+            target.L *= 1.12;
+            target.w *= 1.12;
+          }
+        }
+      }
+
+      // Draw silver needles in natural random z-order, red accent needle(s) last so they sing cleanly
+      needles.sort((a, b) => (a.red ? 1 : 0) - (b.red ? 1 : 0));
+      return needles;
+    }
+
+    // =========================================================================
+    // 6. Paper Texture & High-Craft Metallic Needle Renderer
+    // =========================================================================
+    function getPaperCanvas(themeKey, res) {
+      const cacheKey = themeKey + "_" + res;
+      if (paperCache[cacheKey]) return paperCache[cacheKey];
+
+      const t = THEMES[themeKey];
+      const c = document.createElement("canvas");
+      c.width = res;
+      c.height = res;
+      const ctx = c.getContext("2d");
+
+      // Generate organic fine-grain texture at half res and upscale subtly
+      const texRes = Math.min(512, res);
+      const tc = document.createElement("canvas");
+      tc.width = texRes;
+      tc.height = texRes;
+      const tctx = tc.getContext("2d");
+      const img = tctx.createImageData(texRes, texRes);
+      const d = img.data;
+      const rng = makeRng(themeKey === "ink" ? 901 : (themeKey === "slate" ? 902 : 903));
+
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (rng() - 0.5) * 2 * t.grain;
+        d[i]     = Math.max(0, Math.min(255, t.base[0] + n));
+        d[i + 1] = Math.max(0, Math.min(255, t.base[1] + n));
+        d[i + 2] = Math.max(0, Math.min(255, t.base[2] + n * 1.1));
+        d[i + 3] = 255;
+      }
+      tctx.putImageData(img, 0, 0);
+
+      // Subtle paper fiber streaks
+      tctx.strokeStyle = t.dark ? "rgba(255,255,255,0.015)" : "rgba(110,98,84,0.025)";
+      tctx.lineWidth = 0.7;
+      for (let k = 0; k < 220; k++) {
+        const x0 = rng() * texRes, y0 = rng() * texRes;
+        const a = rng() * Math.PI, len = 6 + rng() * 18;
+        tctx.beginPath();
+        tctx.moveTo(x0, y0);
+        tctx.lineTo(x0 + Math.cos(a) * len, y0 + Math.sin(a) * len);
+        tctx.stroke();
+      }
+
+      ctx.drawImage(tc, 0, 0, res, res);
+
+      // Gentle museum edge vignette
+      const grad = ctx.createRadialGradient(res * 0.5, res * 0.5, res * 0.25, res * 0.5, res * 0.5, res * 0.74);
+      grad.addColorStop(0, "rgba(0,0,0,0)");
+      grad.addColorStop(1, `rgba(0,0,0,${t.vignette})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, res, res);
+
+      if (res === DISPLAY_RES) paperCache[cacheKey] = c;
+      return c;
+    }
+
+    // Build exact sewing-needle polygon path in local coordinates (-L/2 .. +L/2 along X)
+    function traceNeedleBody(ctx, L, w) {
+      const h = w * 0.5;
+      const x0 = -L * 0.5;
+      const xHead = x0 + L * 0.035;
+      const xEyeMid = x0 + L * 0.105;
+      const xEyeEnd = x0 + L * 0.175;
+      const xTaper = x0 + L * 0.68;
+      const xTip = L * 0.5;
+      const hEye = h * 1.18;
+      const hMid = h * 0.86;
+
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.quadraticCurveTo(x0, -h, xHead, -h);
+      ctx.quadraticCurveTo(xEyeMid, -hEye, xEyeEnd, -h);
+      ctx.lineTo(xTaper, -hMid);
+      ctx.quadraticCurveTo(x0 + L * 0.87, -hMid * 0.42, xTip, 0);
+      ctx.quadraticCurveTo(x0 + L * 0.87,  hMid * 0.42, xTaper,  hMid);
+      ctx.lineTo(xEyeEnd, h);
+      ctx.quadraticCurveTo(xEyeMid,  hEye, xHead,  h);
+      ctx.quadraticCurveTo(x0, h, x0, 0);
+      ctx.closePath();
+
+      // Cut out elongated hollow teardrop eye via evenodd winding rule!
+      const ex = xEyeMid;
+      const erx = L * 0.046;
+      const ery = Math.max(0.55, w * 0.21);
+      ctx.moveTo(ex + erx, 0);
+      ctx.ellipse(ex, 0, erx, ery, 0, 0, Math.PI * 2, true);
+    }
+
+    function renderToCanvas(canvas, needles, res) {
+      if (canvas.width !== res || canvas.height !== res) {
+        canvas.width = res;
+        canvas.height = res;
+      }
+      const ctx = canvas.getContext("2d");
+      const theme = THEMES[state.theme];
+
+      // 1. Paper surface
+      ctx.drawImage(getPaperCanvas(state.theme, res), 0, 0);
+
+      // Optional subtle edge-field diagnostic overlay
+      if (state.showEdgeOverlay && res === DISPLAY_RES) {
+        const ec = document.createElement("canvas");
+        ec.width = FIELD_RES;
+        ec.height = FIELD_RES;
+        const ectx = ec.getContext("2d");
+        const img = ectx.createImageData(FIELD_RES, FIELD_RES);
+        const ink = theme.edgePreviewInk;
+        for (let i = 0, p = 0; i < field.edgeTight.length; i++, p += 4) {
+          const v = field.edgeTight[i];
+          img.data[p] = ink[0];
+          img.data[p + 1] = ink[1];
+          img.data[p + 2] = ink[2];
+          img.data[p + 3] = Math.round(v * 115);
+        }
+        ectx.putImageData(img, 0, 0);
+        ctx.drawImage(ec, 0, 0, res, res);
+      }
+
+      const lightAngle = -38 * Math.PI / 180;
+      const shOffX = res * 0.0020;
+      const shOffY = res * 0.0028;
+
+      // 2. Single-pass batched soft contact shadows (100x faster than per-needle blur!)
+      if (state.shadows) {
+        const shCanvas = document.createElement("canvas");
+        shCanvas.width = res;
+        shCanvas.height = res;
+        const sctx = shCanvas.getContext("2d");
+        sctx.fillStyle = theme.shadowColor;
+        for (let i = 0; i < needles.length; i++) {
+          const nd = needles[i];
+          sctx.save();
+          sctx.translate(nd.x * res + shOffX, nd.y * res + shOffY);
+          sctx.rotate(nd.theta);
+          traceNeedleBody(sctx, nd.L * res, Math.max(1.5, nd.w * res));
+          sctx.fill("evenodd");
+          sctx.restore();
+        }
+        ctx.save();
+        ctx.filter = `blur(${Math.max(1.0, res * 0.0014).toFixed(2)}px)`;
+        ctx.drawImage(shCanvas, 0, 0);
+        ctx.restore();
+      }
+
+      // 3. Needles pass (metallic silver OR flat pure silhouette)
+      for (let i = 0; i < needles.length; i++) {
+        const nd = needles[i];
+        const L = nd.L * res;
+        const w = Math.max(1.5, nd.w * res);
+
+        ctx.save();
+        ctx.translate(nd.x * res, nd.y * res);
+        ctx.rotate(nd.theta);
+        traceNeedleBody(ctx, L, w);
+
+        if (state.needleStyle === "silhouette") {
+          ctx.fillStyle = nd.red ? theme.silhouetteRed : theme.silhouetteColor;
+          ctx.fill("evenodd");
+        } else {
+          const c = Math.abs(Math.cos(nd.theta - lightAngle));
+          const grad = ctx.createLinearGradient(0, -w * 0.6, 0, w * 0.6);
+          if (nd.red) {
+            const boost = 0.90 + 0.18 * c;
+            grad.addColorStop(0.0, `rgb(${Math.round(132 * boost)}, 20, 16)`);
+            grad.addColorStop(0.32, `rgb(${Math.min(255, Math.round(238 * boost))}, 102, 86)`);
+            grad.addColorStop(0.58, `rgb(${Math.round(186 * boost)}, 36, 28)`);
+            grad.addColorStop(1.0, `rgb(${Math.round(108 * boost)}, 16, 12)`);
+          } else {
+            const baseLum = (theme.dark ? 0.56 : 0.42) + 0.34 * c * c + nd.tone;
+            const clamp = v => Math.max(25, Math.min(252, Math.round(v * 255)));
+            const hi = Math.min(0.99, baseLum + 0.34);
+            const mid = Math.min(0.95, baseLum + 0.04);
+            const low = Math.max(0.16, baseLum - 0.18);
+            grad.addColorStop(0.0, `rgb(${clamp(low * 0.93)}, ${clamp(low * 0.96)}, ${clamp(low)})`);
+            grad.addColorStop(0.30, `rgb(${clamp(hi * 0.96)}, ${clamp(hi * 0.98)}, ${clamp(hi)})`);
+            grad.addColorStop(0.58, `rgb(${clamp(mid * 0.93)}, ${clamp(mid * 0.96)}, ${clamp(mid)})`);
+            grad.addColorStop(1.0, `rgb(${clamp(low * 0.88)}, ${clamp(low * 0.92)}, ${clamp(low * 0.96)})`);
+          }
+          ctx.fillStyle = grad;
+          ctx.fill("evenodd");
+
+          ctx.lineWidth = Math.max(0.55, res * 0.00045);
+          ctx.strokeStyle = nd.red
+            ? "rgba(105, 16, 12, 0.72)"
+            : (theme.dark ? "rgba(255, 255, 255, 0.24)" : "rgba(42, 48, 56, 0.58)");
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 7. Clean Vector SVG Export
+    // =========================================================================
+    function buildSVG(needles, size = 1024) {
+      const t = THEMES[state.theme];
+      const bgHex = `rgb(${t.base[0]},${t.base[1]},${t.base[2]})`;
+      const lightAngle = -38 * Math.PI / 180;
+      const parts = [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">`,
+        `<rect width="100%" height="100%" fill="${bgHex}"/>`
+      ];
+
+      for (const nd of needles) {
+        const cx = (nd.x * size).toFixed(2);
+        const cy = (nd.y * size).toFixed(2);
+        const deg = (nd.theta * 180 / Math.PI).toFixed(2);
+        const L = nd.L * size;
+        const w = Math.max(1.2, nd.w * size);
+        const h = w * 0.5;
+        const x0 = -L * 0.5;
+        const xHead = x0 + L * 0.035;
+        const xEyeMid = x0 + L * 0.105;
+        const xEyeEnd = x0 + L * 0.175;
+        const xTaper = x0 + L * 0.68;
+        const xTip = L * 0.5;
+        const hEye = h * 1.18;
+        const hMid = h * 0.86;
+        const erx = L * 0.046;
+        const ery = Math.max(0.45, w * 0.21);
+
+        const c = Math.abs(Math.cos(nd.theta - lightAngle));
+        let fill, stroke, strokeW;
+        if (state.needleStyle === "silhouette") {
+          fill = nd.red ? t.silhouetteRed : t.silhouetteColor;
+          stroke = "none";
+          strokeW = "0";
+        } else if (nd.red) {
+          fill = "#b8251c";
+          stroke = "#6e110c";
+          strokeW = "0.45";
+        } else {
+          const lum = Math.max(0.24, Math.min(0.92, (t.dark ? 0.58 : 0.44) + 0.34 * c * c + nd.tone));
+          const r = Math.round(lum * 238), g = Math.round(lum * 244), b = Math.round(lum * 255);
+          fill = `rgb(${r},${g},${b})`;
+          stroke = t.dark ? "rgba(255,255,255,0.22)" : "rgba(42,48,56,0.55)";
+          strokeW = "0.45";
+        }
+
+        const d = [
+          `M ${x0.toFixed(2)} 0`,
+          `Q ${x0.toFixed(2)} ${(-h).toFixed(2)} ${xHead.toFixed(2)} ${(-h).toFixed(2)}`,
+          `Q ${xEyeMid.toFixed(2)} ${(-hEye).toFixed(2)} ${xEyeEnd.toFixed(2)} ${(-h).toFixed(2)}`,
+          `L ${xTaper.toFixed(2)} ${(-hMid).toFixed(2)}`,
+          `Q ${(x0 + L * 0.87).toFixed(2)} ${(-hMid * 0.42).toFixed(2)} ${xTip.toFixed(2)} 0`,
+          `Q ${(x0 + L * 0.87).toFixed(2)} ${(hMid * 0.42).toFixed(2)} ${xTaper.toFixed(2)} ${hMid.toFixed(2)}`,
+          `L ${xEyeEnd.toFixed(2)} ${h.toFixed(2)}`,
+          `Q ${xEyeMid.toFixed(2)} ${hEye.toFixed(2)} ${xHead.toFixed(2)} ${h.toFixed(2)}`,
+          `Q ${x0.toFixed(2)} ${h.toFixed(2)} ${x0.toFixed(2)} 0 Z`,
+          `M ${(xEyeMid - erx).toFixed(2)} 0`,
+          `A ${erx.toFixed(2)} ${ery.toFixed(2)} 0 1 0 ${(xEyeMid + erx).toFixed(2)} 0`,
+          `A ${erx.toFixed(2)} ${ery.toFixed(2)} 0 1 0 ${(xEyeMid - erx).toFixed(2)} 0 Z`
+        ].join(" ");
+
+        parts.push(`<path d="${d}" transform="translate(${cx},${cy}) rotate(${deg})" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${strokeW}"/>`);
+      }
+
+      parts.push("</svg>");
+      return parts.join("\n");
+    }
+
+    // =========================================================================
+    // 8. Thumbnails & UI Wiring
+    // =========================================================================
+    const artCanvas = document.getElementById("artCanvas");
+    const thumbOrig = document.getElementById("thumbOrig");
+    const thumbEdge = document.getElementById("thumbEdge");
+    const statusText = document.getElementById("statusText");
+    const balanceHint = document.getElementById("balanceHint");
+    const algoDesc = document.getElementById("algoDesc");
+
+    function updateOriginThumb() {
+      const ctx = thumbOrig.getContext("2d");
+      ctx.clearRect(0, 0, thumbOrig.width, thumbOrig.height);
+      ctx.drawImage(srcCanvas, 0, 0, thumbOrig.width, thumbOrig.height);
+    }
+
+    function updateEdgeThumb() {
+      const ctx = thumbEdge.getContext("2d");
+      const tmp = document.createElement("canvas");
+      tmp.width = FIELD_RES;
+      tmp.height = FIELD_RES;
+      const tctx = tmp.getContext("2d");
+      const img = tctx.createImageData(FIELD_RES, FIELD_RES);
+      const isDarkUI = !(document.documentElement.classList.contains("light") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches));
+      for (let i = 0, p = 0; i < field.edgeTight.length; i++, p += 4) {
+        const v = Math.min(1, field.edgeTight[i] * 1.15);
+        const c = isDarkUI ? Math.round(18 + v * 232) : Math.round(248 - v * 224);
+        img.data[p] = c;
+        img.data[p + 1] = c;
+        img.data[p + 2] = c;
+        img.data[p + 3] = 255;
+      }
+      tctx.putImageData(img, 0, 0);
+      ctx.drawImage(tmp, 0, 0, thumbEdge.width, thumbEdge.height);
+    }
+
+    let rafPending = false;
+    function scheduleRender() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        generateAndDraw();
+      });
+    }
+
+    function generateAndDraw() {
+      const t0 = performance.now();
+      lastNeedles = generateNeedles();
+      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      const dt = (performance.now() - t0).toFixed(1);
+
+      const pct = Math.round(state.randomness * 100);
+      if (pct >= 99) balanceHint.textContent = "全屏纯随机散落";
+      else if (pct >= 68) balanceHint.textContent = "隐约浮现 · 高随机";
+      else if (pct >= 30) balanceHint.textContent = "审美平衡态";
+      else balanceHint.textContent = "清晰轮廓刻画";
+
+      statusText.textContent = `${lastNeedles.length} 根针 · 尺寸 ${state.size.toFixed(2)}× · 随机性 ${pct}% · ${dt} ms`;
+    }
+
+    function syncButtonStates() {
+      const activeCls = ["bg-[var(--primary)]", "text-[var(--primary-foreground)]", "border-transparent"];
+      const idleCls = ["bg-transparent", "text-[var(--foreground)]"];
+
+      const applyGroup = (selector, attr, current) => {
+        document.querySelectorAll(selector).forEach(btn => {
+          const on = String(btn.dataset[attr]) === String(current);
+          activeCls.forEach(c => btn.classList.toggle(c, on));
+          idleCls.forEach(c => btn.classList.toggle(c, !on));
+        });
+      };
+
+      applyGroup(".edgeModeBtn", "edgemode", state.edgeMode);
+      applyGroup(".algoBtn", "algo", state.algo);
+      applyGroup(".styleBtn", "style", state.needleStyle);
+      applyGroup(".themeBtn", "theme", state.theme);
+      applyGroup(".redBtn", "red", state.redCount);
+      algoDesc.textContent = ALGO_DESCS[state.algo];
+
+      const btnEdge = document.getElementById("btnToggleEdge");
+      btnEdge.textContent = state.showEdgeOverlay ? "隐藏边缘场" : "预览边缘场";
+      activeCls.forEach(c => btnEdge.classList.toggle(c, state.showEdgeOverlay));
+    }
+
+    // Sliders
+    function bindSlider(id, valId, fmt, onChange) {
+      const el = document.getElementById(id);
+      const out = document.getElementById(valId);
+      el.addEventListener("input", () => {
+        const v = parseFloat(el.value);
+        out.textContent = fmt(v);
+        onChange(v);
+      });
+    }
+
+    bindSlider("randomness", "valRandomness", v => `${Math.round(v)}%`, v => {
+      state.randomness = v / 100;
+      scheduleRender();
+    });
+    bindSlider("needleCount", "valCount", v => `${Math.round(v)}`, v => {
+      state.count = Math.round(v);
+      scheduleRender();
+    });
+    bindSlider("needleSize", "valSize", v => `${v.toFixed(2)}×`, v => {
+      state.size = v;
+      scheduleRender();
+    });
+    bindSlider("spread", "valSpread", v => `${v.toFixed(1)}×`, v => {
+      state.spread = v;
+      computeEdgeFields();
+      scheduleRender();
+    });
+    bindSlider("edgeThresh", "valEdgeThresh", v => v.toFixed(2), v => {
+      state.edgeThresh = v;
+      computeEdgeFields();
+      scheduleRender();
+    });
+    bindSlider("edgeBlur", "valEdgeBlur", v => v.toFixed(1), v => {
+      state.edgeBlur = v;
+      computeEdgeFields();
+      scheduleRender();
+    });
+
+    // Button groups
+    document.querySelectorAll(".edgeModeBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.edgeMode = btn.dataset.edgemode;
+        syncButtonStates();
+        computeEdgeFields();
+        scheduleRender();
+      });
+    });
+
+    document.querySelectorAll(".algoBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.algo = btn.dataset.algo;
+        syncButtonStates();
+        scheduleRender();
+      });
+    });
+
+    document.querySelectorAll(".styleBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.needleStyle = btn.dataset.style;
+        syncButtonStates();
+        renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      });
+    });
+
+    document.querySelectorAll(".themeBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.theme = btn.dataset.theme;
+        syncButtonStates();
+        renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+      });
+    });
+
+    document.querySelectorAll(".redBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.redCount = parseInt(btn.dataset.red, 10);
+        syncButtonStates();
+        scheduleRender();
+      });
+    });
+
+    document.getElementById("chkShadow").addEventListener("change", e => {
+      state.shadows = e.target.checked;
+      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+    });
+
+    document.getElementById("chkLengthVar").addEventListener("change", e => {
+      state.lengthVar = e.target.checked;
+      scheduleRender();
+    });
+
+    // Actions
+    document.getElementById("btnReseed").addEventListener("click", () => {
+      state.seed = (Math.random() * 0x7fffffff) | 0;
+      generateAndDraw();
+    });
+
+    document.getElementById("btnToggleEdge").addEventListener("click", () => {
+      state.showEdgeOverlay = !state.showEdgeOverlay;
+      syncButtonStates();
+      renderToCanvas(artCanvas, lastNeedles, DISPLAY_RES);
+    });
+
+    document.getElementById("btnPresetLena").addEventListener("click", () => {
+      loadPresetLena();
+    });
+
+    // Click canvas to position red focal needle
+    artCanvas.addEventListener("click", e => {
+      const rect = artCanvas.getBoundingClientRect();
+      state.redAnchor = {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+      state.hasCustomAnchor = true;
+      if (state.redCount === 0) {
+        state.redCount = 1;
+        syncButtonStates();
+      }
+      generateAndDraw();
+    });
+
+    // File upload & Drag-and-Drop
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("btnUpload").addEventListener("click", () => fileInput.click());
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith("image/")) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        srcCanvas.dataset.uploaded = "1";
+        loadUploadedImage(img);
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    }
+
+    fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+
+    const canvasFrame = document.getElementById("canvasFrame");
+    const dropOverlay = document.getElementById("dropOverlay");
+
+    ["dragenter", "dragover"].forEach(evt => {
+      canvasFrame.addEventListener(evt, e => {
+        e.preventDefault();
+        canvasFrame.classList.add("drop-active");
+        dropOverlay.classList.remove("hidden");
+      });
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      canvasFrame.addEventListener(evt, e => {
+        e.preventDefault();
+        canvasFrame.classList.remove("drop-active");
+        dropOverlay.classList.add("hidden");
+      });
+    });
+    canvasFrame.addEventListener("drop", e => {
+      if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Export high-res PNG (2048x2048)
+    document.getElementById("btnExportPNG").addEventListener("click", () => {
+      const exp = document.createElement("canvas");
+      const prevOverlay = state.showEdgeOverlay;
+      state.showEdgeOverlay = false;
+      renderToCanvas(exp, lastNeedles, EXPORT_RES);
+      state.showEdgeOverlay = prevOverlay;
+
+      const a = document.createElement("a");
+      a.download = `needles_${state.algo}_N${state.count}_R${Math.round(state.randomness * 100)}.png`;
+      a.href = exp.toDataURL("image/png");
+      a.click();
+    });
+
+    // Export clean vector SVG
+    document.getElementById("btnExportSVG").addEventListener("click", () => {
+      const svgText = buildSVG(lastNeedles, 1024);
+      const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = `needles_${state.algo}_N${state.count}_R${Math.round(state.randomness * 100)}.svg`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    // Live host theme sync
+    window.addEventListener("themechange", () => {
+      updateEdgeThumb();
+    });
+
+    // Initialize with Lena default image + user's default parameters
+    syncButtonStates();
+    loadPresetLena();
+  })();
+  </script>
+</body>
+</html>
